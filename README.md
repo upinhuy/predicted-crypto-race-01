@@ -15,7 +15,7 @@ Live crypto algorithmic trading bot for the [make.fun bounty "Race a live crypto
 
 Scored by annualized **MPPM(gamma=10)** over the two splits, with ties broken by lower max drawdown and paid places requiring MPPM > 0. Gamma=10 punishes variance steeply and scores any liquidation at −100, so this bot is built to survive both splits rather than chase lottery variance:
 
-- Short-vs-long moving-average momentum on 2-minute closes (fast 4, slow 12, 0.4% band) on BTC-USD, ETH-USD and SOL-USD.
+- Short-vs-long moving-average momentum on 5-minute closes (fast 4, slow 12, 0.4% band) on BTC-USD, ETH-USD and SOL-USD.
 - Small positions only: at most 8% of equity per symbol, 24% total, long/flat only — never short, never leveraged.
 - Rebalance only when the target moves by more than 1% of equity.
 - 5% drawdown guard: flattens everything and stops trading.
