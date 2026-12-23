@@ -2,7 +2,7 @@
 
 Runs on the entrant's own machine against https://api.predicted.gg (paper).
 Strategy, tuned for MPPM(gamma=10) over two 12-hour splits:
-  * short-vs-long moving-average momentum on 2-minute closes (fast 4, slow 12);
+  * short-vs-long moving-average momentum on 5-minute closes (fast 4, slow 12);
   * small positions only: at most 8% of equity per symbol, 24% total, long/flat
     only (never short, never leveraged) — gamma=10 punishes variance steeply
     and scores any liquidation at -100, so survival in both splits comes first;
@@ -53,6 +53,10 @@ START_EQUITY = 100000.0
 DEADLINE_UTC = 1798027200  # 2026-12-23T12:00:00Z
 INSURANCE_AFTER_UTC = 1798012800  # 2026-12-23T08:00:00Z
 MIN_FILLS_TARGET = 12
+# One history close per SAMPLE_EVERY ticks (5 ticks at a 60 s poll = 5-minute
+# closes), so the fast/slow MAs span 20/60 minutes instead of 4/12 minutes:
+# 1-minute closes whipsaw the signal and churn spread on every flip.
+SAMPLE_EVERY = 5
 
 BINANCE_HOSTS = [
     "https://api.binance.com",
@@ -146,7 +150,7 @@ def fetch_prices() -> dict[str, float]:
 
 
 def signal(closes: list[float]) -> int:
-    """+1 long / 0 flat / -1 exit: fast MA(4) vs slow MA(12), 0.4% band."""
+    """+1 long / 0 flat / -1 exit: fast MA(4) vs slow MA(12) on 5-minute closes, 0.4% band."""
     if len(closes) < 12:
         return 0
     fast = sum(closes[-4:]) / 4
@@ -162,7 +166,7 @@ def signal(closes: list[float]) -> int:
 class Bot:
     def __init__(self) -> None:
         self.state_path = os.path.join(STATE_DIR, "bot-state.json")
-        self.state = {"seq": 0, "fills": 0, "history": {}, "stopped": False}
+        self.state = {"seq": 0, "fills": 0, "tick": 0, "history": {}, "stopped": False}
         try:
             with open(self.state_path, encoding="utf-8") as fh:
                 saved = json.load(fh)
@@ -228,12 +232,15 @@ class Bot:
             pos[str(p["symbol"])] = {"qty": float(p.get("qty") or 0),
                                      "mark": float(p.get("mark_price") or 0) or None}
         prices = fetch_prices()
+        self.state["tick"] += 1
+        sample = (self.state["tick"] % SAMPLE_EVERY == 0)
         for symbol in SYMBOLS:
             price = prices[symbol]
             hist = self.state["history"].setdefault(symbol, [])
-            hist.append(price)
-            if len(hist) > 32:
-                hist.pop(0)
+            if sample:
+                hist.append(price)
+                if len(hist) > 32:
+                    hist.pop(0)
             sig = signal(hist)
             cur_qty = pos.get(symbol, {}).get("qty", 0.0)
             cur_value = cur_qty * price
